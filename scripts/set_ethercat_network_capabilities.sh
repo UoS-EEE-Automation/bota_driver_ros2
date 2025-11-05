@@ -58,5 +58,24 @@ else
     echo "ros2_control_node not found, skipping capability setting"
 fi
 
+# Add bota_driver library path to system configuration
+BOTA_LIB_PATH="${WORKSPACE_ROOT}/install/bota_driver/lib"
+BOTA_CONF_FILE="/etc/ld.so.conf.d/bota_driver.conf"
+
+echo "Adding bota_driver library path to system configuration..."
+if echo "${BOTA_LIB_PATH}" | sudo tee "${BOTA_CONF_FILE}" > /dev/null; then
+    echo "Added bota_driver library path: ${BOTA_LIB_PATH}"
+    
+    echo "Updating library cache for bota_driver..."
+    if sudo ldconfig; then
+        echo "Library cache updated successfully for bota_driver"
+    else
+        echo "Warning: Failed to update library cache"
+    fi
+else
+    echo "Error: Failed to add bota_driver library path to system configuration"
+    exit 1
+fi
+
 echo
 echo "=== EtherCAT Network Capabilities Setup Complete ==="
