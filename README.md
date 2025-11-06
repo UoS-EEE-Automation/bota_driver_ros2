@@ -70,6 +70,9 @@ Example workspace structure after cloning:
 2. Build your workspace using `colcon build`.
 
 ```bash
+# ros2_control hardware interface is part of this pacakge, for this reason it is necessary to have the *ros2_control* packages installed
+sudo apt install ros-<DISTRO>-ros2-control
+
 # go to your workspace root folder
 cd ~/ros2_ws
 
