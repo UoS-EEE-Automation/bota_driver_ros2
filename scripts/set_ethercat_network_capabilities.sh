@@ -31,10 +31,62 @@ echo
  
 # --- Determine workspace root ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
+echo "Script directory: ${SCRIPT_DIR}"
+
+# Look for workspace root by searching for colcon workspace markers
+WORKSPACE_ROOT="$(realpath "${SCRIPT_DIR}/../..")"
+
 echo "Workspace root: ${WORKSPACE_ROOT}"
 echo
- 
+
+# --- Detect build type (symlink vs regular) ---
+detect_build_type() {
+    local install_executable="${WORKSPACE_ROOT}/install/bota_driver/lib/bota_driver/bota_driver_node"
+    local build_executable="${WORKSPACE_ROOT}/build/bota_driver/bota_driver_node"
+    
+    if [ -f "${install_executable}" ]; then
+        if [ -L "${install_executable}" ]; then
+            echo "symlink"
+        else
+            echo "regular"
+        fi
+    elif [ -f "${build_executable}" ]; then
+        echo "symlink"
+    else
+        echo "none"
+    fi
+}
+
+BUILD_TYPE=$(detect_build_type)
+echo "Detected build type: ${BUILD_TYPE}"
+
+# --- Check if workspace is built ---
+if [ "${BUILD_TYPE}" = "none" ]; then
+    echo
+    echo "ERROR: bota_driver_node not found in build or install directories."
+    echo "You need to build the workspace first:"
+    echo "  cd ${WORKSPACE_ROOT}"
+    echo "  colcon build"
+    echo "  # or"
+    echo "  colcon build --symlink-install"
+    echo
+    exit 1
+fi
+echo
+
+# --- Set executable paths based on build type ---
+if [ "${BUILD_TYPE}" = "symlink" ]; then
+    echo "Using build directory paths for symlink install"
+    BOTA_DRIVER_NODE="${WORKSPACE_ROOT}/build/bota_driver/bota_driver_node"
+    BOTA_DRIVER_LCNODE="${WORKSPACE_ROOT}/build/bota_driver/bota_driver_lcnode"
+    BOTA_LIB_PATH="${WORKSPACE_ROOT}/build/bota_driver"
+else
+    echo "Using install directory paths for regular build"
+    BOTA_DRIVER_NODE="${WORKSPACE_ROOT}/install/bota_driver/lib/bota_driver/bota_driver_node"
+    BOTA_DRIVER_LCNODE="${WORKSPACE_ROOT}/install/bota_driver/lib/bota_driver/bota_driver_lcnode"
+    BOTA_LIB_PATH="${WORKSPACE_ROOT}/install/bota_driver/lib"
+fi
+
 # --- Configure system-wide library paths ---
 CONF_FILE="/etc/ld.so.conf.d/ros2_${ROS_DISTRO}.conf"
  
@@ -62,22 +114,16 @@ echo
 # --- Set network capabilities ---
 echo "Setting network capabilities for bota_driver binaries..."
  
-# bota_driver_node
-BOTA_DRIVER_NODE="${WORKSPACE_ROOT}/install/bota_driver/lib/bota_driver/bota_driver_node"
-if [ -f "${BOTA_DRIVER_NODE}" ]; then
-    sudo setcap cap_net_raw+ep "${BOTA_DRIVER_NODE}"
-    echo "Set capabilities for bota_driver_node"
-else
-    echo "bota_driver_node not found, skipping"
-fi
+# bota_driver_node (we know it exists from the check above)
+sudo setcap cap_net_raw+ep "${BOTA_DRIVER_NODE}"
+echo "Set capabilities for bota_driver_node at: ${BOTA_DRIVER_NODE}"
  
 # bota_driver_lcnode
-BOTA_DRIVER_LCNODE="${WORKSPACE_ROOT}/install/bota_driver/lib/bota_driver/bota_driver_lcnode"
 if [ -f "${BOTA_DRIVER_LCNODE}" ]; then
     sudo setcap cap_net_raw+ep "${BOTA_DRIVER_LCNODE}"
-    echo "Set capabilities for bota_driver_lcnode"
+    echo "Set capabilities for bota_driver_lcnode at: ${BOTA_DRIVER_LCNODE}"
 else
-    echo "bota_driver_lcnode not found, skipping"
+    echo "bota_driver_lcnode not found at: ${BOTA_DRIVER_LCNODE}, skipping"
 fi
  
 # ros2_control_node (for hardware interface)
@@ -90,7 +136,6 @@ else
 fi
  
 # --- Add bota_driver library path ---
-BOTA_LIB_PATH="${WORKSPACE_ROOT}/install/bota_driver/lib"
 BOTA_CONF_FILE="/etc/ld.so.conf.d/bota_driver.conf"
  
 echo
