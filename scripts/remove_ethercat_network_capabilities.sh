@@ -17,14 +17,67 @@ ROS_DISTRO=$(ls /opt/ros/ | head -n1)
 echo "Found ROS2 distro: ${ROS_DISTRO}"
 echo
 
-# --- Determine workspace root ---
+# --- Determine workspace root robustly ---
+find_workspace_root() {
+    local current_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    
+    # Search upward for workspace markers
+    while [ "$current_dir" != "/" ]; do
+        # Check for src directory (primary indicator)
+        if [ -d "$current_dir/src" ]; then
+            # Additional checks for workspace confidence
+            if [ -f "$current_dir/src/COLCON_IGNORE" ] || \
+               [ -d "$current_dir/build" ] || \
+               [ -d "$current_dir/install" ] || \
+               find "$current_dir/src" -name "package.xml" -type f 2>/dev/null | grep -q .; then
+                echo "$current_dir"
+                return 0
+            fi
+        fi
+        
+        # Check for other common workspace indicators
+        if [ -f "$current_dir/package.xml" ] && [ -d "$current_dir/../src" ]; then
+            echo "$(dirname "$current_dir")"
+            return 0
+        fi
+        
+        # Move up one directory
+        current_dir="$(dirname "$current_dir")"
+    done
+    
+    # Fallback: assume script is in src/*/scripts/ or src/*/*/scripts/
+    local script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    local fallback_root="$(realpath "${script_dir}/../../..")"
+    
+    # Verify fallback has workspace structure
+    if [ -d "$fallback_root/src" ]; then
+        echo "$fallback_root"
+        return 0
+    fi
+    
+    # Last resort: try going up one more level
+    fallback_root="$(realpath "${script_dir}/../../../..")"
+    if [ -d "$fallback_root/src" ]; then
+        echo "$fallback_root"
+        return 0
+    fi
+    
+    echo "ERROR: Could not find workspace root" >&2
+    exit 1
+}
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 echo "Script directory: ${SCRIPT_DIR}"
 
-# Look for workspace root by searching for colcon workspace markers
-WORKSPACE_ROOT="$(realpath "${SCRIPT_DIR}/../..")"
-
+WORKSPACE_ROOT=$(find_workspace_root)
 echo "Workspace root: ${WORKSPACE_ROOT}"
+
+# Note: For removal script, we continue even if workspace isn't built
+# since we want to clean up system configurations regardless
+if [ ! -d "${WORKSPACE_ROOT}/build" ] && [ ! -d "${WORKSPACE_ROOT}/install" ]; then
+    echo "Note: Workspace has not been built yet, but continuing with system cleanup..."
+fi
+
 echo
 
 # --- Detect build type (symlink vs regular) ---

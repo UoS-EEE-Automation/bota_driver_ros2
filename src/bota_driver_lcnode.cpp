@@ -79,7 +79,6 @@ BotaDriverLCNode::BotaDriverLCNode()
         return;
     }
 
-
     // 2) Initialize driver with the user-provided config file
     driver_ = std::make_unique<bota::BotaDriverExposed>(config_file_);
 
@@ -167,8 +166,10 @@ BotaDriverLCNode::on_activate(const rclcpp_lifecycle::State &)
     {
         RCLCPP_INFO(get_logger(),
                     "Sync reading: polling data from the sensor and publishing at %.2f Hz", output_rate_);
-        auto period = std::chrono::milliseconds(
-            static_cast<int>(1000.0 / output_rate_));
+
+        auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::duration<double>(1.0 / output_rate_));
+
         timer_ = create_wall_timer(
             period, std::bind(&BotaDriverLCNode::read_sync_and_publish, this));
     }
@@ -343,7 +344,7 @@ void BotaDriverLCNode::tare_callback(
     std::shared_ptr<std_srvs::srv::Trigger::Response> response)
 {
     (void)request; // Mark as unused
-    
+
     try
     {
         // Call the tare method

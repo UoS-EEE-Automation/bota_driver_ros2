@@ -94,7 +94,7 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
   // Add tare service with prefixed name
   tare_service_ = create_service<std_srvs::srv::Trigger>(
       bota_ft_sensor_link_name_ + "/tare", std::bind(&BotaDriverNode::tare_callback, this,
-                                                  std::placeholders::_1, std::placeholders::_2));
+                                                     std::placeholders::_1, std::placeholders::_2));
 
   driver_->onConfigure();
   driver_->onActivate();
@@ -116,10 +116,9 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
   {
     RCLCPP_INFO(get_logger(),
                 "Sync reading: polling data from the buffer and publishing at %.2f Hz", output_rate_);
-    auto period = std::chrono::milliseconds(
-        static_cast<int>(1000.0 / output_rate_));
-    timer_ = create_wall_timer(
-        period, std::bind(&BotaDriverNode::read_sync_and_publish, this));
+    auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::duration<double>(1.0 / output_rate_));
+    timer_ = create_wall_timer(period, std::bind(&BotaDriverNode::read_sync_and_publish, this));
   }
 }
 
