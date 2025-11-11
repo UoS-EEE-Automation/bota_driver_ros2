@@ -64,7 +64,6 @@ private:
 
   // Node name used for topic and service prefixes
   std::string bota_driver_node_name_;
-  std::string bota_ft_sensor_link_name_;
 };
 
 #endif // BOTA_DRIVER_NODE_HPP

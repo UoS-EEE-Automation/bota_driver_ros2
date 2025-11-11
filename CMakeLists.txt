@@ -10,6 +10,10 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+# Build configuration options
+option(BUILD_NODES "Enable building ROS2 nodes" TRUE)
+option(BUILD_HARDWARE_INTERFACE "Enable building ros2_control hardware interface" FALSE)
+
 # find dependencies
 find_package(ament_cmake REQUIRED)
 
@@ -31,13 +35,18 @@ else()
   set(TYPE_DESCRIPTION_DEPS type_description_interfaces)
 endif()
 
-# Lifecycle dependencies
-find_package(rclcpp_lifecycle REQUIRED)
-find_package(lifecycle_msgs REQUIRED)
+# Conditional dependencies
+if(BUILD_NODES)
+  # Lifecycle dependencies
+  find_package(rclcpp_lifecycle REQUIRED)
+  find_package(lifecycle_msgs REQUIRED)
+endif()
 
-# ROS2 control dependencies
-find_package(hardware_interface REQUIRED)
-find_package(pluginlib REQUIRED)
+if(BUILD_HARDWARE_INTERFACE)
+  # ROS2 control dependencies
+  find_package(hardware_interface REQUIRED)
+  find_package(pluginlib REQUIRED)
+endif()
 
 # BotaDriverExposed cpp library
 find_library(BOTADRIVER_LIBRARY NAMES BotaDriverExposed
@@ -63,6 +72,7 @@ rosidl_get_typesupport_target(
 
 ament_export_dependencies(rosidl_default_runtime)
 
+if(BUILD_NODES)
 ##################################
 ####### bota_driver_node
 ##################################
@@ -164,6 +174,9 @@ install(
   TARGETS bota_driver_lcnode
   DESTINATION lib/${PROJECT_NAME})
 
+endif() # BUILD_NODES
+
+if(BUILD_HARDWARE_INTERFACE)
 ##################################
 ####### bota_ft_sensor - ros2_control hardware interface
 ##################################
@@ -214,6 +227,8 @@ install(FILES resources/bota_ft_sensor_plugin.xml
 # Export plugin
 pluginlib_export_plugin_description_file(hardware_interface resources/bota_ft_sensor_plugin.xml)
 
+endif() # BUILD_HARDWARE_INTERFACE
+
 #######################
 #### INSTALLATION #####
 #######################
@@ -234,18 +249,18 @@ install(DIRECTORY meshes
   DESTINATION share/${PROJECT_NAME}
 )
 
-# Install the scripts for enabling EtherCAT access
-install(
-  PROGRAMS scripts/set_ethercat_network_capabilities.sh
-  DESTINATION lib/${PROJECT_NAME}
-  RENAME set_ethercat_network_capabilities
-)
+# Install the scripts for enabling EtherCAT access (to be used when upload to ROS2 build factory)
+# install(
+#   PROGRAMS scripts/set_ethercat_network_capabilities.sh
+#   DESTINATION lib/${PROJECT_NAME}
+#   RENAME set_ethercat_network_capabilities
+# )
 
-install(
-  PROGRAMS scripts/remove_ethercat_network_capabilities.sh
-  DESTINATION lib/${PROJECT_NAME}
-  RENAME remove_ethercat_network_capabilities
-)
+# install(
+#   PROGRAMS scripts/remove_ethercat_network_capabilities.sh
+#   DESTINATION lib/${PROJECT_NAME}
+#   RENAME remove_ethercat_network_capabilities
+# )
 
 ##########################
 ## Local testing installation

@@ -70,14 +70,31 @@ Example workspace structure after cloning:
 2. Build your workspace using `colcon build`.
 
 ```bash
-# ros2_control hardware interface is part of this pacakge, for this reason it is necessary to have the *ros2_control* packages installed
-sudo apt install ros-<DISTRO>-ros2-control
+# go to your workspace root folder
+cd ~/ros2_ws
+
+# build the workspace, by default it only builds the standard nodes
+colcon build 
+```
+
+If you want to build also the **ros2_control hardware interface**, use the following command:
+
+```bash
+# make sure to have the neccesary dependencies installed
+sudo apt install ros-<DISTRO>-ros2-control 
 
 # go to your workspace root folder
 cd ~/ros2_ws
 
-# build the workspace
-colcon build
+# build the workspace, indicating to build the hardware interface
+colcon build --cmake-args -DBUILD_HARDWARE_INTERFACE=TRUE
+```
+
+If you only want to explicitly only build the **ros2_control hardware interface**, you can use:
+
+```bash
+# build the workspace, indicating to not build the nodes, but build the hardware interface
+colcon build --cmake-args -DBUILD_NODES=FALSE -DBUILD_HARDWARE_INTERFACE=TRUE
 ```
 
 3. Explore the examples:

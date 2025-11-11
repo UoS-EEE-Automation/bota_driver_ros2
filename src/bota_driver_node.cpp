@@ -13,9 +13,7 @@ using namespace std::chrono_literals;
 BotaDriverNode::BotaDriverNode(const std::string &node_name)
     : Node(node_name), bota_driver_node_name_(node_name)
 {
-  RCLCPP_INFO(get_logger(), "Using node name: '%s'", bota_driver_node_name_.c_str());
-
-  // Get config file parameter
+  // Get mandatory config file parameter
   try
   {
     config_file_ = declare_parameter<std::string>("config_file");
@@ -30,15 +28,16 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
     return;
   }
 
+  // Get mandatory output_rate parameter
   try
   {
-    // 1) Try to declare it as a double
+    // Try to declare it as a double
     output_rate_ = declare_parameter<float>("output_rate");
     RCLCPP_INFO(get_logger(), "Using output rate: %.2f Hz", output_rate_);
   }
   catch (const rclcpp::exceptions::InvalidParameterTypeException &e)
   {
-    // 2) They passed an integer → redeclare as int to pick it up
+    // They passed an integer → redeclare as int to pick it up
     RCLCPP_WARN(get_logger(),
                 "Parameter 'output_rate' was provided as integer; converting to float");
     try
@@ -58,7 +57,7 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
   }
   catch (const std::exception &e)
   {
-    // 3) Any other problem (missing entirely, bad name, etc) → fatal
+    // Any other problem (missing entirely, bad name, etc) → fatal
     RCLCPP_FATAL(get_logger(),
                  "Required parameter 'output_rate' was not provided or is invalid: %s",
                  e.what());
@@ -66,40 +65,37 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
     return;
   }
 
+  // Initialize driver with the user-provided config file
   try
   {
-    bota_ft_sensor_link_name_ = declare_parameter<std::string>("bota_ft_sensor_link_name");
-    RCLCPP_INFO(get_logger(), "Using sensor link name: '%s'", bota_ft_sensor_link_name_.c_str());
+    driver_ = std::make_unique<bota::BotaDriverExposed>(config_file_);
   }
   catch (const std::exception &e)
   {
     RCLCPP_FATAL(get_logger(),
-                 "Required parameter 'bota_ft_sensor_link_name' was not provided. "
-                 "Please set it in your launch file or via --ros-args -p bota_ft_sensor_link_name:=<frame_id>");
+                 "Failed to initialize BotaDriverExposed with config file '%s': %s",
+                 config_file_.c_str(), e.what());
     rclcpp::shutdown();
     return;
   }
 
-  // 2) Initialize driver with the user-provided config file
-  driver_ = std::make_unique<bota::BotaDriverExposed>(config_file_);
-
-  // 3) Now set up your publishers with prefixed topic names
+  // Set up publishers with prefixed topic names
   publisher_bota_wrench_ =
-      create_publisher<geometry_msgs::msg::WrenchStamped>(bota_ft_sensor_link_name_ + "/wrench", 10);
+      create_publisher<geometry_msgs::msg::WrenchStamped>(bota_driver_node_name_ + "/wrench", 10);
   publisher_bota_imu_ =
-      create_publisher<sensor_msgs::msg::Imu>(bota_ft_sensor_link_name_ + "/imu", 10);
+      create_publisher<sensor_msgs::msg::Imu>(bota_driver_node_name_ + "/imu", 10);
   publisher_bota_frame_ =
-      create_publisher<bota_driver::msg::BotaFrame>(bota_ft_sensor_link_name_ + "/bota_frame", 10);
+      create_publisher<bota_driver::msg::BotaFrame>(bota_driver_node_name_ + "/bota_frame", 10);
 
   // Add tare service with prefixed name
   tare_service_ = create_service<std_srvs::srv::Trigger>(
-      bota_ft_sensor_link_name_ + "/tare", std::bind(&BotaDriverNode::tare_callback, this,
+      bota_driver_node_name_ + "/tare", std::bind(&BotaDriverNode::tare_callback, this,
                                                      std::placeholders::_1, std::placeholders::_2));
 
   driver_->onConfigure();
   driver_->onActivate();
 
-  // 4) Sync vs Async as before
+  // Sync vs Async reading setup
   if (output_rate_ < 0.0)
   {
     RCLCPP_FATAL(get_logger(),
@@ -120,6 +116,8 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
         std::chrono::duration<double>(1.0 / output_rate_));
     timer_ = create_wall_timer(period, std::bind(&BotaDriverNode::read_sync_and_publish, this));
   }
+
+  RCLCPP_INFO(get_logger(), "BotaDriverNode initialized successfully");
 }
 
 BotaDriverNode::~BotaDriverNode()
@@ -133,14 +131,13 @@ BotaDriverNode::~BotaDriverNode()
 
 void BotaDriverNode::publish_frame_data(const bota::BotaFrame &frame)
 {
-
   // Get the current time so the topics can be stamped with the same time
   rclcpp::Time stamp = now();
 
   // Wrench
   geometry_msgs::msg::WrenchStamped wrench_msg;
   wrench_msg.header.stamp = stamp;
-  wrench_msg.header.frame_id = bota_ft_sensor_link_name_ + "_wrench";
+  wrench_msg.header.frame_id = bota_driver_node_name_ + "_wrench";
   wrench_msg.wrench.force.x = frame.force[0];
   wrench_msg.wrench.force.y = frame.force[1];
   wrench_msg.wrench.force.z = frame.force[2];
@@ -152,7 +149,7 @@ void BotaDriverNode::publish_frame_data(const bota::BotaFrame &frame)
   // Imu
   sensor_msgs::msg::Imu imu_msg;
   imu_msg.header.stamp = stamp;
-  imu_msg.header.frame_id = bota_ft_sensor_link_name_ + "_imu";
+  imu_msg.header.frame_id = bota_driver_node_name_ + "_imu";
   imu_msg.orientation.x = 0.0; // Assuming no orientation data available
   imu_msg.orientation.y = 0.0;
   imu_msg.orientation.z = 0.0;
@@ -235,12 +232,10 @@ void BotaDriverNode::tare_callback(
     const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
     std::shared_ptr<std_srvs::srv::Trigger::Response> response)
 {
-
   (void)request; // Mark as unused
 
   try
   {
-
     // Stop the async reading if it's running
     if (async_thread_running_)
     {
@@ -273,7 +268,6 @@ void BotaDriverNode::tare_callback(
       start_async_reading();
     }
   }
-
   catch (const std::exception &e)
   {
     RCLCPP_ERROR(get_logger(), "Failed to tare sensor: %s", e.what());
@@ -291,15 +285,15 @@ std::shared_ptr<BotaDriverNode> create_bota_driver_node()
   std::string node_name;
   try
   {
-    node_name = temp_node->declare_parameter<std::string>("bota_driver_node_name");
+    node_name = temp_node->declare_parameter<std::string>("node_name");
     RCLCPP_INFO(temp_node->get_logger(), "Using provided node name: '%s'", node_name.c_str());
   }
   catch (const std::exception &e)
   {
     // Use default value if parameter is not provided
     node_name = "bota_driver_node";
-    RCLCPP_INFO(temp_node->get_logger(),
-                "Parameter 'bota_driver_node_name' was not provided. Using default: '%s'",
+    RCLCPP_WARN(temp_node->get_logger(),
+                "Parameter 'node_name' was not provided. Using default: '%s'",
                 node_name.c_str());
   }
 
