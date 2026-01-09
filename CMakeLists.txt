@@ -14,6 +14,10 @@ endif()
 option(BUILD_NODES "Enable building ROS2 nodes" TRUE)
 option(BUILD_HARDWARE_INTERFACE "Enable building ros2_control hardware interface" FALSE)
 
+# Architecture definition 
+# se to linux_x86_64 or linux_aarch64 depending on your platform
+set(ARCH "linux_x86_64")
+
 # find dependencies
 find_package(ament_cmake REQUIRED)
 
@@ -50,7 +54,7 @@ endif()
 
 # BotaDriverExposed cpp library
 find_library(BOTADRIVER_LIBRARY NAMES BotaDriverExposed
-             PATHS ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/lib)
+             PATHS ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${ARCH}/lib)
 
 if(NOT BOTADRIVER_LIBRARY)
   message(FATAL_ERROR "BotaDriverExposed library not found!")
@@ -86,7 +90,7 @@ set_target_properties(bota_driver_node PROPERTIES
 target_include_directories(bota_driver_node PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
-  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/include)
+  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${ARCH}/include)
 
 # ament_target_dependencies is deprecated from kilted+
 if("$ENV{ROS_DISTRO}" STREQUAL "humble" OR "$ENV{ROS_DISTRO}" STREQUAL "jazzy")
@@ -133,7 +137,7 @@ set_target_properties(bota_driver_lcnode PROPERTIES
 target_include_directories(bota_driver_lcnode PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
-  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/include)
+  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${ARCH}/include)
 
 # ament_target_dependencies is deprecated from kilted+
 if("$ENV{ROS_DISTRO}" STREQUAL "humble" OR "$ENV{ROS_DISTRO}" STREQUAL "jazzy")
@@ -190,7 +194,7 @@ set_target_properties(bota_ft_sensor PROPERTIES
 target_include_directories(bota_ft_sensor 
   PRIVATE 
   include/${PROJECT_NAME}
-  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/include)
+  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${ARCH}/include)
 
 
 
