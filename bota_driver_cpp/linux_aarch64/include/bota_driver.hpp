@@ -2,7 +2,7 @@
  * @file bota_driver.hpp
  * @brief Public header file for the BotaDriver class.
  * @brief More information about the BotaDriver class and its functionality can be found in the
- * documentation. https://code.botasys.com/en/latest/layer1/driver.html
+ * documentation. https://code.botasys.com/en/gen_a/layer1/driver/driver_cpp.html
  *
  * @copyright
  * Copyright (c) 2024 Botasys AG
@@ -102,12 +102,12 @@ struct BotaFrame {
    */
   BotaFrame()
       : status{},
-        force{0.0f, 0.0f, 0.0f},
-        torque{0.0f, 0.0f, 0.0f},
+        force{0.0F, 0.0F, 0.0F},
+        torque{0.0F, 0.0F, 0.0F},
         timestamp(0),
-        temperature(0.0f),
-        acceleration{0.0f, 0.0f, 0.0f},
-        angular_rate{0.0f, 0.0f, 0.0f} {}
+        temperature(0.0F),
+        acceleration{0.0F, 0.0F, 0.0F},
+        angular_rate{0.0F, 0.0F, 0.0F} {}
 
   /**
    * @brief Constructor for BotaFrame.

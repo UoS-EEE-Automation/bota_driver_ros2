@@ -297,6 +297,22 @@ namespace bota_driver
             catch (const std::exception &e)
             {
                 RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Error reading sensor data: %s", e.what());
+                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Measurements will default to zero.");
+
+                status_ = 0.0;
+                status_throttled_ = 0.0;
+                status_overrange_ = 0.0;
+                status_invalid_ = 0.0;
+                status_raw_ = 0.0;
+
+                for (size_t i = 0; i < 3; ++i)
+                {
+                    force_data_[i] = 0.0;
+                    torque_data_[i] = 0.0;
+                    lin_acc_data_[i] = 0.0;
+                    ang_vel_data_[i] = 0.0;
+                }
+
                 return hardware_interface::return_type::ERROR;
             }
 
