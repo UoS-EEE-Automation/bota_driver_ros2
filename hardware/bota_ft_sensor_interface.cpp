@@ -8,7 +8,7 @@
 
 #include <rclcpp/logging.hpp>
 
-#include "bota_driver_exposed.hpp"
+#include "bota_driver.hpp"
 
 namespace bota_driver
 {
@@ -70,7 +70,7 @@ namespace bota_driver
 
             RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Loading sensor config from: %s", config_file.c_str());
 
-            driver_ = std::make_unique<bota::BotaDriverExposed>(config_file);
+            driver_ = std::make_unique<bota::BotaDriver>(config_file);
 
             // Set the hardware interface active flag to false
             hardware_interface_active_ = true;
@@ -91,7 +91,7 @@ namespace bota_driver
                 RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Configuring hardware interface...");
 
                 // Call the driver's onConfigure() function.
-                if (!driver_->onConfigure())
+                if (!driver_->configure())
                 {
                     return hardware_interface::CallbackReturn::ERROR;
                 }
@@ -111,8 +111,8 @@ namespace bota_driver
             {
                 RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Cleaning up hardware interface...");
 
-                // Call the driver's onConfigure() function.
-                if (!driver_->onCleanup())
+                // Call the driver's cleanup() function.
+                if (!driver_->cleanup())
                 {
                     return hardware_interface::CallbackReturn::ERROR;
                 }
@@ -149,8 +149,8 @@ namespace bota_driver
 
             RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Activating hardware interface...");
 
-            // Call the driver's onActivate() function.
-            if (!driver_->onActivate())
+            // Call the driver's activate() function.
+            if (!driver_->activate())
             {
                 return hardware_interface::CallbackReturn::ERROR;
             }
@@ -174,7 +174,7 @@ namespace bota_driver
                 RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Deactivating sensor...");
 
                 // Call the driver's onDeactivate() function.
-                if (!driver_->onDeactivate())
+                if (!driver_->deactivate())
                 {
                     return hardware_interface::CallbackReturn::ERROR;
                 }
@@ -198,8 +198,8 @@ namespace bota_driver
             {
                 RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Shutting down hardware interface...");
 
-                // Call the driver's onDeactivate() function.
-                if (!driver_->onShutdown())
+                // Call the driver's shutdown() function.
+                if (!driver_->shutdown())
                 {
                     return hardware_interface::CallbackReturn::ERROR;
                 }
@@ -377,7 +377,7 @@ namespace bota_driver
         double temperature_data_ = 0.0;
         double timestamp_data_ = 0.0;
 
-        std::unique_ptr<bota::BotaDriverExposed> driver_;
+        std::unique_ptr<bota::BotaDriver> driver_;
         bota::BotaFrame bota_frame_{bota::DataStatus{}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 0, 0.0f, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
 
         bool tare_on_activation_{false};

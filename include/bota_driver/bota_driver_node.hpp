@@ -14,7 +14,7 @@
 #include "bota_driver/msg/bota_frame.hpp"
 #include "std_srvs/srv/trigger.hpp"
 
-#include "bota_driver_exposed.hpp"
+#include "bota_driver.hpp"
 
 class BotaDriverNode : public rclcpp::Node
 {
@@ -44,7 +44,7 @@ private:
   std::string config_file_;
 
   // Driver object
-  std::unique_ptr<bota::BotaDriverExposed> driver_;
+  std::unique_ptr<bota::BotaDriver> driver_;
 
   // ROS2 publishers
   rclcpp::Publisher<geometry_msgs::msg::WrenchStamped>::SharedPtr publisher_bota_wrench_;

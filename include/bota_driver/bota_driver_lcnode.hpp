@@ -16,7 +16,7 @@
 
 #include "bota_driver/msg/bota_frame.hpp"
 
-#include "bota_driver_exposed.hpp"
+#include "bota_driver.hpp"
 
 #include "std_srvs/srv/trigger.hpp"
 
@@ -67,7 +67,7 @@ private:
   double output_rate_;
 
   // Driver object
-  std::unique_ptr<bota::BotaDriverExposed> driver_;
+  std::unique_ptr<bota::BotaDriver> driver_;
 
   // ROS2 publishers
   rclcpp_lifecycle::LifecyclePublisher<geometry_msgs::msg::WrenchStamped>::SharedPtr publisher_bota_wrench_;

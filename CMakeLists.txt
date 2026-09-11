@@ -13,10 +13,98 @@ endif()
 # Build configuration options
 option(BUILD_NODES "Enable building ROS2 nodes" TRUE)
 option(BUILD_HARDWARE_INTERFACE "Enable building ros2_control hardware interface" FALSE)
+option(BOTA_DRIVER_CHECK_LATEST "Check the remote for a newer bota_driver_cpp release on every configure, even if a local copy already exists" OFF)
 
-# Architecture definition 
-# se to linux_x86_64 or linux_aarch64 depending on your platform
-set(ARCH "linux_x86_64")
+# ============================================================
+# Platform detection
+#
+# This package only supports Linux, on x86_64 or aarch64.
+# ============================================================
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "[bota_driver] Only Linux is supported for this package (got: ${CMAKE_SYSTEM_NAME}).")
+endif()
+
+if(CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
+  set(PLATFORM "linux_aarch64")
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
+  set(PLATFORM "linux_x86_64")
+else()
+  message(FATAL_ERROR "[bota_driver] Unsupported processor: ${CMAKE_SYSTEM_PROCESSOR} (only x86_64 and aarch64 are supported).")
+endif()
+
+message(STATUS "[bota_driver] Platform: ${PLATFORM}")
+message(STATUS "[bota_driver] BOTA_DRIVER_CHECK_LATEST = ${BOTA_DRIVER_CHECK_LATEST}")
+
+# ============================================================
+# Fetch bota_driver_cpp (see cmake/FetchBotaLibraries.cmake for
+# get_latest_version()/fetch_library() - same helper used by the
+# bota_driver_cpp demo repo)
+# ============================================================
+include(cmake/FetchBotaLibraries.cmake)
+
+set(BOTA_DRIVER_RELEASE_PAGE_URL "https://botasys.gitlab.io/drivers/priv_bota_driver")
+
+# LIBS_DIR + LIB_NAME are what fetch_library() combines into its
+# destination ("${LIBS_DIR}/${LIB_NAME}"); using PLATFORM as the
+# LIB_NAME keeps the existing on-disk layout unchanged:
+# bota_driver_cpp/<platform>/{include,lib,VERSION,LICENSE}.
+set(LIBS_DIR "${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp")
+set(BOTA_DRIVER_VERSION_FILE "${LIBS_DIR}/${PLATFORM}/VERSION")
+
+# Zip naming: both supported platforms use "bota_driver_release_<platform>_<version>.zip"
+# (checked against the live release page - no "public" special case for x86_64 anymore).
+function(_bota_driver_zip_name VERSION OUT_VAR)
+  set(${OUT_VAR} "bota_driver_release_${PLATFORM}_${VERSION}.zip" PARENT_SCOPE)
+endfunction()
+
+# ------------------------------------------------------------
+# bota_ensure_driver_library(<out_version_var>)
+#
+# Implements BOTA_DRIVER_CHECK_LATEST:
+#   OFF + local copy present -> use it, never call get_latest_version()
+#                                 (no network access at all).
+#   OFF + nothing local yet  -> fetch latest anyway.
+#   ON                       -> always call get_latest_version(), then
+#                                fetch_library(); fetch_library() itself
+#                                already skips the download when the
+#                                on-disk VERSION matches, so this is a
+#                                cheap "is there anything newer?" check
+#                                whenever a copy is already present.
+# ------------------------------------------------------------
+function(bota_ensure_driver_library OUT_VERSION_VAR)
+  set(_have_local FALSE)
+  set(_local_version "")
+  if(EXISTS "${BOTA_DRIVER_VERSION_FILE}")
+    file(READ "${BOTA_DRIVER_VERSION_FILE}" _local_version)
+    string(STRIP "${_local_version}" _local_version)
+    if(_local_version)
+      set(_have_local TRUE)
+    endif()
+  endif()
+
+  if(_have_local AND NOT BOTA_DRIVER_CHECK_LATEST)
+    message(STATUS "[bota_driver] bota_driver_cpp: using local version ${_local_version} "
+                    "(BOTA_DRIVER_CHECK_LATEST=OFF, skipping remote check)")
+    set(${OUT_VERSION_VAR} "${_local_version}" PARENT_SCOPE)
+    return()
+  endif()
+
+  if(NOT _have_local)
+    message(STATUS "[bota_driver] bota_driver_cpp: no local copy found, fetching latest release")
+  endif()
+
+  get_latest_version(${BOTA_DRIVER_RELEASE_PAGE_URL} _remote_version)
+  _bota_driver_zip_name("${_remote_version}" _zip_name)
+
+  # fetch_library() prints "already up to date, skipping" or
+  # "version changed X -> Y, re-downloading" on its own.
+  fetch_library("${PLATFORM}" "${_remote_version}" ${BOTA_DRIVER_RELEASE_PAGE_URL} "${_zip_name}")
+
+  set(${OUT_VERSION_VAR} "${_remote_version}" PARENT_SCOPE)
+endfunction()
+
+bota_ensure_driver_library(BOTA_DRIVER_VERSION)
+message(STATUS "[bota_driver] Using bota_driver_cpp version: ${BOTA_DRIVER_VERSION}")
 
 # find dependencies
 find_package(ament_cmake REQUIRED)
@@ -53,8 +141,8 @@ if(BUILD_HARDWARE_INTERFACE)
 endif()
 
 # BotaDriverExposed cpp library
-find_library(BOTADRIVER_LIBRARY NAMES BotaDriverExposed
-             PATHS ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${ARCH}/lib)
+find_library(BOTADRIVER_LIBRARY NAMES BotaDriver
+             PATHS ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${PLATFORM}/lib)
 
 if(NOT BOTADRIVER_LIBRARY)
   message(FATAL_ERROR "BotaDriverExposed library not found!")
@@ -90,7 +178,7 @@ set_target_properties(bota_driver_node PROPERTIES
 target_include_directories(bota_driver_node PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
-  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${ARCH}/include)
+  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${PLATFORM}/include)
 
 # ament_target_dependencies is deprecated from kilted+
 if("$ENV{ROS_DISTRO}" STREQUAL "humble" OR "$ENV{ROS_DISTRO}" STREQUAL "jazzy")
@@ -137,7 +225,7 @@ set_target_properties(bota_driver_lcnode PROPERTIES
 target_include_directories(bota_driver_lcnode PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
-  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${ARCH}/include)
+  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${PLATFORM}/include)
 
 # ament_target_dependencies is deprecated from kilted+
 if("$ENV{ROS_DISTRO}" STREQUAL "humble" OR "$ENV{ROS_DISTRO}" STREQUAL "jazzy")
@@ -194,7 +282,7 @@ set_target_properties(bota_ft_sensor PROPERTIES
 target_include_directories(bota_ft_sensor 
   PRIVATE 
   include/${PROJECT_NAME}
-  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${ARCH}/include)
+  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${PLATFORM}/include)
 
 
 

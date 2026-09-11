@@ -80,7 +80,7 @@ BotaDriverLCNode::BotaDriverLCNode()
     }
 
     // 2) Initialize driver with the user-provided config file
-    driver_ = std::make_unique<bota::BotaDriverExposed>(config_file_);
+    driver_ = std::make_unique<bota::BotaDriver>(config_file_);
 
     // 3) Now set up your publishers, configure & activate, etc.
     publisher_bota_wrench_ =
@@ -109,7 +109,12 @@ BotaDriverLCNode::on_configure(const rclcpp_lifecycle::State &)
 
     try
     {
-        driver_->onConfigure();
+        if(!driver_->configure())
+        {
+            RCLCPP_FATAL(get_logger(), "Failed to configure BotaDriver");
+            rclcpp::shutdown();
+            return rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn::ERROR;
+        }
 
         return rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn::SUCCESS;
     }
@@ -127,7 +132,11 @@ BotaDriverLCNode::on_cleanup(const rclcpp_lifecycle::State &)
 
     if (driver_)
     {
-        driver_->onCleanup();
+        if(!driver_->cleanup())
+        {
+            RCLCPP_ERROR(get_logger(), "Failed to cleanup BotaDriver");
+            rclcpp::shutdown();
+        }
     }
 
     timer_.reset();
@@ -147,7 +156,12 @@ BotaDriverLCNode::on_activate(const rclcpp_lifecycle::State &)
     publisher_bota_frame_->on_activate();
 
     // Activate driver
-    driver_->onActivate();
+    if(!driver_->activate())
+    {
+        RCLCPP_ERROR(get_logger(), "Failed to activate BotaDriver");
+        rclcpp::shutdown();
+        return rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn::ERROR;
+    }
 
     // Start sync or async reading
     if (output_rate_ < 0.0)
@@ -187,7 +201,11 @@ BotaDriverLCNode::on_deactivate(const rclcpp_lifecycle::State &)
     stop_async_reading();
 
     // Deactivate driver
-    driver_->onDeactivate();
+    if(!driver_->deactivate())
+    {
+        RCLCPP_ERROR(get_logger(), "Failed to deactivate BotaDriver");
+        rclcpp::shutdown();
+    }
 
     // Deactivate all publishers
     publisher_bota_wrench_->on_deactivate();
@@ -209,9 +227,21 @@ BotaDriverLCNode::on_shutdown(const rclcpp_lifecycle::State &)
     // Shutdown driver
     if (driver_)
     {
-        driver_->onDeactivate();
-        driver_->onCleanup();
-        driver_->onShutdown();
+        if(!driver_->deactivate())
+        {
+            RCLCPP_ERROR(get_logger(), "Failed to deactivate BotaDriver during shutdown");
+            rclcpp::shutdown();
+        }
+        if(!driver_->cleanup())
+        {
+            RCLCPP_ERROR(get_logger(), "Failed to cleanup BotaDriver during shutdown");
+            rclcpp::shutdown();
+        }
+        if(!driver_->shutdown())
+        {
+            RCLCPP_ERROR(get_logger(), "Failed to shutdown BotaDriver during shutdown");
+            rclcpp::shutdown();
+        }
     }
 
     return rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn::SUCCESS;
@@ -224,7 +254,11 @@ BotaDriverLCNode::on_error(const rclcpp_lifecycle::State &)
 
     if (driver_)
     {
-        driver_->onError();
+        if(!driver_->shutdown())
+        {
+            RCLCPP_ERROR(get_logger(), "Failed to shutdown BotaDriver in error handling");
+            rclcpp::shutdown();
+        }
     }
 
     // Stop reading
@@ -302,7 +336,11 @@ void BotaDriverLCNode::read_sync_and_publish()
     catch (const std::exception &e)
     {
         RCLCPP_ERROR(get_logger(), "Error reading sync: %s", e.what());
-        driver_->onError();
+        if(!driver_->shutdown())
+        {
+            RCLCPP_ERROR(get_logger(), "Failed to handle error in BotaDriver");
+            rclcpp::shutdown();
+        }
     }
 }
 
@@ -324,7 +362,11 @@ void BotaDriverLCNode::async_reading_loop()
         catch (const std::exception &e)
         {
             RCLCPP_ERROR(get_logger(), "Error in async read: %s", e.what());
-            driver_->onError();
+            if(!driver_->shutdown())
+            {
+                RCLCPP_ERROR(get_logger(), "Failed to handle error in BotaDriver");
+                rclcpp::shutdown();
+            }
             std::this_thread::sleep_for(100ms);
         }
     }

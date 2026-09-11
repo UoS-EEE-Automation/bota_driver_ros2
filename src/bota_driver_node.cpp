@@ -68,12 +68,12 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
   // Initialize driver with the user-provided config file
   try
   {
-    driver_ = std::make_unique<bota::BotaDriverExposed>(config_file_);
+    driver_ = std::make_unique<bota::BotaDriver>(config_file_);
   }
   catch (const std::exception &e)
   {
     RCLCPP_FATAL(get_logger(),
-                 "Failed to initialize BotaDriverExposed with config file '%s': %s",
+                 "Failed to initialize BotaDriver with config file '%s': %s",
                  config_file_.c_str(), e.what());
     rclcpp::shutdown();
     return;
@@ -92,8 +92,19 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
       bota_driver_node_name_ + "/tare", std::bind(&BotaDriverNode::tare_callback, this,
                                                      std::placeholders::_1, std::placeholders::_2));
 
-  driver_->onConfigure();
-  driver_->onActivate();
+  if(!driver_->configure())
+  {
+    RCLCPP_FATAL(get_logger(), "Failed to configure BotaDriver");
+    rclcpp::shutdown();
+    return;
+  }
+
+  if(!driver_->activate())
+  {
+    RCLCPP_FATAL(get_logger(), "Failed to activate BotaDriver");
+    rclcpp::shutdown();
+    return;
+  }
 
   // Sync vs Async reading setup
   if (output_rate_ < 0.0)
@@ -124,9 +135,17 @@ BotaDriverNode::~BotaDriverNode()
 {
   RCLCPP_INFO(get_logger(), "bota_driver_node shutting down");
   stop_async_reading();
-  driver_->onDeactivate();
-  driver_->onCleanup();
-  driver_->onShutdown();
+
+  if(!driver_->deactivate()){
+    RCLCPP_ERROR(get_logger(), "Failed to deactivate BotaDriver");
+    rclcpp::shutdown();
+  };
+
+  if(!driver_->shutdown()){
+    RCLCPP_ERROR(get_logger(), "Failed to shutdown BotaDriver");
+    rclcpp::shutdown();
+  }
+
 }
 
 void BotaDriverNode::publish_frame_data(const bota::BotaFrame &frame)
@@ -191,7 +210,11 @@ void BotaDriverNode::read_sync_and_publish()
   catch (const std::exception &e)
   {
     RCLCPP_ERROR(get_logger(), "Error reading sync: %s", e.what());
-    driver_->onError();
+
+    if(!driver_->shutdown()){
+      RCLCPP_ERROR(get_logger(), "Failed to shutdown BotaDriver after sync read error");
+      rclcpp::shutdown();
+    }
   }
 }
 
@@ -213,7 +236,11 @@ void BotaDriverNode::async_reading_loop()
     catch (const std::exception &e)
     {
       RCLCPP_ERROR(get_logger(), "Error in async read: %s", e.what());
-      driver_->onError();
+
+      if(!driver_->shutdown()){
+        RCLCPP_ERROR(get_logger(), "Failed to shutdown BotaDriver after async read error");
+        rclcpp::shutdown();
+      }
       std::this_thread::sleep_for(100ms);
     }
   }
@@ -243,7 +270,12 @@ void BotaDriverNode::tare_callback(
     }
 
     // Bring the driver from ACTIVE to INACTIVE state
-    driver_->onDeactivate();
+    if (!driver_->deactivate())
+    {
+      RCLCPP_ERROR(get_logger(), "Failed to deactivate BotaDriver before tare");
+      rclcpp::shutdown();
+      return;
+    }
 
     // Call the tare method
     if (driver_->tare())
@@ -260,7 +292,12 @@ void BotaDriverNode::tare_callback(
     }
 
     // Bring the driver from INACTIVE to ACTIVE state
-    driver_->onActivate();
+    if (!driver_->activate())
+    {
+      RCLCPP_ERROR(get_logger(), "Failed to activate BotaDriver after tare");
+      rclcpp::shutdown();
+      return;
+    }
 
     // Start async reading again
     if (output_rate_ == 0.0)
