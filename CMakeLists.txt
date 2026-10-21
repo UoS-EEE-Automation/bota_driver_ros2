@@ -375,6 +375,12 @@ if(TEST_LOCAL)
   install(DIRECTORY config
     DESTINATION share/${PROJECT_NAME}
   )
+
+  # Install the rviz directory
+  install(DIRECTORY rviz
+    DESTINATION share/${PROJECT_NAME}
+  )
+
 endif()
 
 ############
