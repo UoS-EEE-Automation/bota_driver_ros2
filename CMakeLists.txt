@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.10)
 project(bota_driver)
 
 # Default to C++17
@@ -12,7 +12,7 @@ endif()
 
 # Build configuration options
 option(BUILD_NODES "Enable building ROS2 nodes" TRUE)
-option(BUILD_HARDWARE_INTERFACE "Enable building ros2_control hardware interface" FALSE)
+option(BUILD_HARDWARE_INTERFACE "Enable building ros2_control hardware interface" TRUE)
 option(BOTA_DRIVER_CHECK_LATEST "Check the remote for a newer bota_driver_cpp release on every configure, even if a local copy already exists" OFF)
 
 # ============================================================
