@@ -168,7 +168,7 @@ void BotaDriverNode::publish_frame_data(const bota::BotaFrame &frame)
   // Imu
   sensor_msgs::msg::Imu imu_msg;
   imu_msg.header.stamp = stamp;
-  imu_msg.header.frame_id = bota_driver_node_name_ + "_imu";
+  imu_msg.header.frame_id = bota_driver_node_name_ + "_wrench";
   imu_msg.orientation.x = 0.0; // Assuming no orientation data available
   imu_msg.orientation.y = 0.0;
   imu_msg.orientation.z = 0.0;
