@@ -54,7 +54,7 @@ set(BOTA_DRIVER_VERSION_FILE "${LIBS_DIR}/${PLATFORM}/VERSION")
 # Zip naming: both supported platforms use "bota_driver_release_<platform>_<version>.zip"
 # (checked against the live release page - no "public" special case for x86_64 anymore).
 function(_bota_driver_zip_name VERSION OUT_VAR)
-  set(${OUT_VAR} "bota_driver_release_${PLATFORM}_${VERSION}.zip" PARENT_SCOPE)
+  set(${OUT_VAR} "bota_driver_cpp_${VERSION}_${PLATFORM}.zip" PARENT_SCOPE)
 endfunction()
 
 # ------------------------------------------------------------

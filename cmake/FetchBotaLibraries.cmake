@@ -52,7 +52,7 @@ function(fetch_library LIB_NAME VERSION BASE_URL ZIP_NAME)
     file(ARCHIVE_EXTRACT INPUT "${ZIP_PATH}" DESTINATION "${EXTRACT_TMP}")
     file(REMOVE "${ZIP_PATH}")
 
-    file(GLOB CPP_CONTENTS "${EXTRACT_TMP}/cpp/binaries/*")
+    file(GLOB CPP_CONTENTS "${EXTRACT_TMP}/bota_driver/*")
     file(MAKE_DIRECTORY "${LIB_DEST}")
     foreach(ITEM ${CPP_CONTENTS})
         file(COPY "${ITEM}" DESTINATION "${LIB_DEST}")
