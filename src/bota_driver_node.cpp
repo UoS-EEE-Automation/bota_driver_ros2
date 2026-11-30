@@ -1,5 +1,7 @@
 #include "bota_driver/bota_driver_node.hpp"
+#include "bota_driver/bota_driver_ros_logging.hpp"
 #include <chrono>
+#include <stdexcept>
 #include <thread>
 
 #include "rclcpp/rclcpp.hpp"
@@ -8,10 +10,19 @@
 #include "bota_driver/msg/bota_frame.hpp"
 #include "std_srvs/srv/trigger.hpp"
 
+#include <rclcpp_components/register_node_macro.hpp>
+
 using namespace std::chrono_literals;
 
-BotaDriverNode::BotaDriverNode(const std::string &node_name)
-    : Node(node_name), bota_driver_node_name_(node_name)
+namespace bota_driver
+{
+
+// Construction errors are reported by throwing, never with rclcpp::shutdown():
+// inside a component container a shutdown would take down every other component
+// too. The container catches the exception and reports the failed load; the
+// standalone executable (bota_driver_node_main.cpp) exits with an error code.
+BotaDriverNode::BotaDriverNode(const rclcpp::NodeOptions &options)
+    : Node("bota_driver_node", options)
 {
   // Get mandatory config file parameter
   try
@@ -24,8 +35,7 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
     RCLCPP_FATAL(get_logger(),
                  "Required parameter 'config_file' was not provided. "
                  "Please set it in your launch file or via --ros-args -p config_file:=<path>");
-    rclcpp::shutdown();
-    return;
+    throw std::runtime_error("Required parameter 'config_file' was not provided");
   }
 
   // Get mandatory output_rate parameter
@@ -33,7 +43,6 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
   {
     // Try to declare it as a double
     output_rate_ = declare_parameter<float>("output_rate");
-    RCLCPP_INFO(get_logger(), "Using output rate: %.2f Hz", output_rate_);
   }
   catch (const rclcpp::exceptions::InvalidParameterTypeException &e)
   {
@@ -51,8 +60,7 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
       RCLCPP_FATAL(get_logger(),
                    "Required parameter 'output_rate' was not provided: %s",
                    e2.what());
-      rclcpp::shutdown();
-      return;
+      throw std::runtime_error("Required parameter 'output_rate' was not provided");
     }
   }
   catch (const std::exception &e)
@@ -61,59 +69,63 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
     RCLCPP_FATAL(get_logger(),
                  "Required parameter 'output_rate' was not provided or is invalid: %s",
                  e.what());
-    rclcpp::shutdown();
-    return;
+    throw std::runtime_error("Required parameter 'output_rate' was not provided or is invalid");
   }
+
+  if (output_rate_ < 0.0)
+  {
+    RCLCPP_FATAL(get_logger(),
+                 "output_rate must be >= 0 (0: rate set by the stream, >0: timed polling from the buffer)");
+    throw std::runtime_error("Parameter 'output_rate' must be >= 0");
+  }
+  RCLCPP_INFO(get_logger(), "Using output rate: %.2f Hz", output_rate_);
+
+  // The messages are published in the "<node name>_wrench" frame: the node name
+  // must match the prefix given to the sensor xacro (link "${prefix}_wrench")
+  frame_id_ = std::string(get_name()) + "_wrench";
+  RCLCPP_INFO(get_logger(), "Publishing in frame: '%s'", frame_id_.c_str());
 
   // Initialize driver with the user-provided config file
   try
   {
-    driver_ = std::make_unique<bota::BotaDriver>(config_file_);
+    bota_driver::let_driver_messages_through(get_logger());
+    driver_ = std::make_unique<bota::BotaDriver>(
+        config_file_, bota_driver::make_ros_log_callback(get_logger()));
   }
   catch (const std::exception &e)
   {
     RCLCPP_FATAL(get_logger(),
                  "Failed to initialize BotaDriver with config file '%s': %s",
                  config_file_.c_str(), e.what());
-    rclcpp::shutdown();
-    return;
+    throw;
   }
 
-  // Set up publishers with prefixed topic names
+  // Publishers and service are private to the node: /<namespace>/<node name>/...
   publisher_bota_wrench_ =
-      create_publisher<geometry_msgs::msg::WrenchStamped>(bota_driver_node_name_ + "/wrench", 10);
+      create_publisher<geometry_msgs::msg::WrenchStamped>("~/wrench", 10);
   publisher_bota_imu_ =
-      create_publisher<sensor_msgs::msg::Imu>(bota_driver_node_name_ + "/imu", 10);
+      create_publisher<sensor_msgs::msg::Imu>("~/imu", 10);
   publisher_bota_frame_ =
-      create_publisher<bota_driver::msg::BotaFrame>(bota_driver_node_name_ + "/bota_frame", 10);
+      create_publisher<bota_driver::msg::BotaFrame>("~/bota_frame", 10);
 
-  // Add tare service with prefixed name
   tare_service_ = create_service<std_srvs::srv::Trigger>(
-      bota_driver_node_name_ + "/tare", std::bind(&BotaDriverNode::tare_callback, this,
-                                                     std::placeholders::_1, std::placeholders::_2));
+      "~/tare", std::bind(&BotaDriverNode::tare_callback, this,
+                          std::placeholders::_1, std::placeholders::_2));
 
   if(!driver_->configure())
   {
     RCLCPP_FATAL(get_logger(), "Failed to configure BotaDriver");
-    rclcpp::shutdown();
-    return;
+    throw std::runtime_error("Failed to configure BotaDriver");
   }
 
   if(!driver_->activate())
   {
     RCLCPP_FATAL(get_logger(), "Failed to activate BotaDriver");
-    rclcpp::shutdown();
-    return;
+    throw std::runtime_error("Failed to activate BotaDriver");
   }
 
   // Sync vs Async reading setup
-  if (output_rate_ < 0.0)
-  {
-    RCLCPP_FATAL(get_logger(),
-                 "output_rate must be >= 0 (0: rate set by the stream, >0: timed polling from the buffer))");
-    rclcpp::shutdown();
-  }
-  else if (output_rate_ == 0.0)
+  if (output_rate_ == 0.0)
   {
     RCLCPP_INFO(get_logger(),
                 "Async reading: topic rate set by sensor stream");
@@ -133,19 +145,18 @@ BotaDriverNode::BotaDriverNode(const std::string &node_name)
 
 BotaDriverNode::~BotaDriverNode()
 {
-  RCLCPP_INFO(get_logger(), "bota_driver_node shutting down");
+  RCLCPP_INFO(get_logger(), "%s shutting down", get_name());
   stop_async_reading();
 
+  // No rclcpp::shutdown() here: the node may be one of several components in a
+  // container, and the process is already going down or unloading this node.
   if(!driver_->deactivate()){
     RCLCPP_ERROR(get_logger(), "Failed to deactivate BotaDriver");
-    rclcpp::shutdown();
-  };
+  }
 
   if(!driver_->shutdown()){
     RCLCPP_ERROR(get_logger(), "Failed to shutdown BotaDriver");
-    rclcpp::shutdown();
   }
-
 }
 
 void BotaDriverNode::publish_frame_data(const bota::BotaFrame &frame)
@@ -153,51 +164,56 @@ void BotaDriverNode::publish_frame_data(const bota::BotaFrame &frame)
   // Get the current time so the topics can be stamped with the same time
   rclcpp::Time stamp = now();
 
+  // Messages are allocated as unique_ptr and moved into publish(): with
+  // intra-process communication enabled (use_intra_process_comms), subscribers
+  // in the same process receive them without a copy (zero-copy).
+
   // Wrench
-  geometry_msgs::msg::WrenchStamped wrench_msg;
-  wrench_msg.header.stamp = stamp;
-  wrench_msg.header.frame_id = bota_driver_node_name_ + "_wrench";
-  wrench_msg.wrench.force.x = frame.force[0];
-  wrench_msg.wrench.force.y = frame.force[1];
-  wrench_msg.wrench.force.z = frame.force[2];
-  wrench_msg.wrench.torque.x = frame.torque[0];
-  wrench_msg.wrench.torque.y = frame.torque[1];
-  wrench_msg.wrench.torque.z = frame.torque[2];
-  publisher_bota_wrench_->publish(wrench_msg);
+  auto wrench_msg = std::make_unique<geometry_msgs::msg::WrenchStamped>();
+  wrench_msg->header.stamp = stamp;
+  wrench_msg->header.frame_id = frame_id_;
+  wrench_msg->wrench.force.x = frame.force[0];
+  wrench_msg->wrench.force.y = frame.force[1];
+  wrench_msg->wrench.force.z = frame.force[2];
+  wrench_msg->wrench.torque.x = frame.torque[0];
+  wrench_msg->wrench.torque.y = frame.torque[1];
+  wrench_msg->wrench.torque.z = frame.torque[2];
 
   // Imu
-  sensor_msgs::msg::Imu imu_msg;
-  imu_msg.header.stamp = stamp;
-  imu_msg.header.frame_id = bota_driver_node_name_ + "_wrench";
-  imu_msg.orientation.x = 0.0; // Assuming no orientation data available
-  imu_msg.orientation.y = 0.0;
-  imu_msg.orientation.z = 0.0;
-  imu_msg.orientation.w = 1.0; // Default orientation (no rotation)
-  imu_msg.angular_velocity.x = frame.angular_rate[0];
-  imu_msg.angular_velocity.y = frame.angular_rate[1];
-  imu_msg.angular_velocity.z = frame.angular_rate[2];
-  imu_msg.linear_acceleration.x = frame.acceleration[0];
-  imu_msg.linear_acceleration.y = frame.acceleration[1];
-  imu_msg.linear_acceleration.z = frame.acceleration[2];
-  imu_msg.orientation_covariance.fill(0.0);
-  imu_msg.angular_velocity_covariance.fill(0.0);
-  imu_msg.linear_acceleration_covariance.fill(0.0);
-  publisher_bota_imu_->publish(imu_msg);
+  auto imu_msg = std::make_unique<sensor_msgs::msg::Imu>();
+  imu_msg->header.stamp = stamp;
+  imu_msg->header.frame_id = frame_id_;
+  imu_msg->orientation.x = 0.0; // Assuming no orientation data available
+  imu_msg->orientation.y = 0.0;
+  imu_msg->orientation.z = 0.0;
+  imu_msg->orientation.w = 1.0; // Default orientation (no rotation)
+  imu_msg->angular_velocity.x = frame.angular_rate[0];
+  imu_msg->angular_velocity.y = frame.angular_rate[1];
+  imu_msg->angular_velocity.z = frame.angular_rate[2];
+  imu_msg->linear_acceleration.x = frame.acceleration[0];
+  imu_msg->linear_acceleration.y = frame.acceleration[1];
+  imu_msg->linear_acceleration.z = frame.acceleration[2];
+  imu_msg->orientation_covariance.fill(0.0);
+  imu_msg->angular_velocity_covariance.fill(0.0);
+  imu_msg->linear_acceleration_covariance.fill(0.0);
 
-  // Full frame
-  bota_driver::msg::BotaFrame bf_msg;
+  // Full frame (embeds copies of the wrench and IMU messages, so it is filled
+  // before those are moved out)
+  auto bf_msg = std::make_unique<bota_driver::msg::BotaFrame>();
 
-  bf_msg.throttled = frame.status.bits.throttled;
-  bf_msg.overrange = frame.status.bits.overrange;
-  bf_msg.invalid = frame.status.bits.invalid;
-  bf_msg.raw = frame.status.bits.raw;
+  bf_msg->throttled = frame.status.bits.throttled;
+  bf_msg->overrange = frame.status.bits.overrange;
+  bf_msg->invalid = frame.status.bits.invalid;
+  bf_msg->raw = frame.status.bits.raw;
 
-  bf_msg.wrench = wrench_msg;
-  bf_msg.imu = imu_msg;
-  bf_msg.temperature = frame.temperature;
-  bf_msg.timestamp = frame.timestamp;
+  bf_msg->wrench = *wrench_msg;
+  bf_msg->imu = *imu_msg;
+  bf_msg->temperature = frame.temperature;
+  bf_msg->timestamp = frame.timestamp;
 
-  publisher_bota_frame_->publish(bf_msg);
+  publisher_bota_wrench_->publish(std::move(wrench_msg));
+  publisher_bota_imu_->publish(std::move(imu_msg));
+  publisher_bota_frame_->publish(std::move(bf_msg));
 }
 
 void BotaDriverNode::read_sync_and_publish()
@@ -313,43 +329,7 @@ void BotaDriverNode::tare_callback(
   }
 }
 
-// Factory function to create node with dynamic name
-std::shared_ptr<BotaDriverNode> create_bota_driver_node()
-{
-  // Create a temporary node to get the parameter
-  auto temp_node = rclcpp::Node::make_shared("temp_bota_driver");
+}  // namespace bota_driver
 
-  std::string node_name;
-  try
-  {
-    node_name = temp_node->declare_parameter<std::string>("node_name");
-    RCLCPP_INFO(temp_node->get_logger(), "Using provided node name: '%s'", node_name.c_str());
-  }
-  catch (const std::exception &e)
-  {
-    // Use default value if parameter is not provided
-    node_name = "bota_driver_node";
-    RCLCPP_WARN(temp_node->get_logger(),
-                "Parameter 'node_name' was not provided. Using default: '%s'",
-                node_name.c_str());
-  }
-
-  // Create the actual node with the node name
-  return std::make_shared<BotaDriverNode>(node_name);
-}
-
-int main(int argc, char **argv)
-{
-  rclcpp::init(argc, argv);
-  rclcpp::executors::MultiThreadedExecutor exec;
-  auto node = create_bota_driver_node();
-  if (!node)
-  {
-    rclcpp::shutdown();
-    return 1;
-  }
-  exec.add_node(node);
-  exec.spin();
-  rclcpp::shutdown();
-  return 0;
-}
+// Register as a composable node: bota_driver::BotaDriverNode
+RCLCPP_COMPONENTS_REGISTER_NODE(bota_driver::BotaDriverNode)

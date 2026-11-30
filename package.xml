@@ -25,6 +25,9 @@
   <!-- Lifecycle support - only required for building, optional for runtime --> 
   <build_depend>rclcpp_lifecycle</build_depend>
   <build_depend>lifecycle_msgs</build_depend>
+
+  <!-- Composable nodes (component containers, zero-copy intra-process communication) -->
+  <depend>rclcpp_components</depend>
   
   <!-- ros2_control hardware interface support - only required for building, optional for runtime -->
   <build_depend>hardware_interface</build_depend>

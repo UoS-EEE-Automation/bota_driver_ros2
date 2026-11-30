@@ -26,6 +26,7 @@
 #include <rclcpp/logging.hpp>
 
 #include "bota_driver.hpp"
+#include "bota_driver_ros_logging.hpp"
 
 namespace bota_driver
 {
@@ -58,12 +59,12 @@ namespace bota_driver
         {
             if (!driver_)
             {
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Driver is not initialized.");
+                RCLCPP_ERROR(logger_, "Driver is not initialized.");
                 return hardware_interface::CallbackReturn::ERROR;
             }
             else
             {
-                RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Configuring hardware interface...");
+                RCLCPP_INFO(logger_, "Configuring hardware interface...");
 
                 // Call the driver's onConfigure() function.
                 if (!driver_->configure())
@@ -71,7 +72,7 @@ namespace bota_driver
                     return hardware_interface::CallbackReturn::ERROR;
                 }
             }
-            RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Hardware interface configured successfully");
+            RCLCPP_INFO(logger_, "Hardware interface configured successfully");
             return hardware_interface::CallbackReturn::SUCCESS;
         }
 
@@ -79,12 +80,12 @@ namespace bota_driver
         {
             if (!driver_)
             {
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Driver is not initialized.");
+                RCLCPP_ERROR(logger_, "Driver is not initialized.");
                 return hardware_interface::CallbackReturn::ERROR;
             }
             else
             {
-                RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Cleaning up hardware interface...");
+                RCLCPP_INFO(logger_, "Cleaning up hardware interface...");
 
                 // Call the driver's cleanup() function.
                 if (!driver_->cleanup())
@@ -92,7 +93,7 @@ namespace bota_driver
                     return hardware_interface::CallbackReturn::ERROR;
                 }
             }
-            RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Hardware interface cleaned up successfully");
+            RCLCPP_INFO(logger_, "Hardware interface cleaned up successfully");
             return hardware_interface::CallbackReturn::SUCCESS;
         }
 
@@ -100,29 +101,29 @@ namespace bota_driver
         {
             if (!driver_)
             {
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Driver is not initialized.");
+                RCLCPP_ERROR(logger_, "Driver is not initialized.");
                 return hardware_interface::CallbackReturn::ERROR;
             }
 
             ///////////////////////////////////////////////////////////////
             if (tare_on_activation_)
             {
-                RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Taring sensor...");
+                RCLCPP_INFO(logger_, "Taring sensor...");
                 if (!driver_->tare())
                 {
-                    RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Failed to tare the sensor");
+                    RCLCPP_ERROR(logger_, "Failed to tare the sensor");
                     return hardware_interface::CallbackReturn::ERROR;
                 }
-                RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Sensor has been tared successfully");
+                RCLCPP_INFO(logger_, "Sensor has been tared successfully");
             }
             else
             {
-                RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Taring sensor on activation is disabled.");
+                RCLCPP_INFO(logger_, "Taring sensor on activation is disabled.");
             }
 
             ///////////////////////////////////////////////////////////////
 
-            RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Activating hardware interface...");
+            RCLCPP_INFO(logger_, "Activating hardware interface...");
 
             // Call the driver's activate() function.
             if (!driver_->activate())
@@ -133,7 +134,7 @@ namespace bota_driver
             // Set the hardware interface active flag to true
             hardware_interface_active_ = true;
 
-            RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Hardware interface activated successfully");
+            RCLCPP_INFO(logger_, "Hardware interface activated successfully");
             return hardware_interface::CallbackReturn::SUCCESS;
         }
 
@@ -141,12 +142,12 @@ namespace bota_driver
         {
             if (!driver_)
             {
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Driver is not initialized.");
+                RCLCPP_ERROR(logger_, "Driver is not initialized.");
                 return hardware_interface::CallbackReturn::ERROR;
             }
             else
             {
-                RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Deactivating sensor...");
+                RCLCPP_INFO(logger_, "Deactivating sensor...");
 
                 // Call the driver's onDeactivate() function.
                 if (!driver_->deactivate())
@@ -158,7 +159,7 @@ namespace bota_driver
             // Set the hardware interface active flag to false
             hardware_interface_active_ = false;
 
-            RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Hardware interface deactivated successfully");
+            RCLCPP_INFO(logger_, "Hardware interface deactivated successfully");
             return hardware_interface::CallbackReturn::SUCCESS;
         }
 
@@ -166,12 +167,12 @@ namespace bota_driver
         {
             if (!driver_)
             {
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Driver is not initialized.");
+                RCLCPP_ERROR(logger_, "Driver is not initialized.");
                 return hardware_interface::CallbackReturn::ERROR;
             }
             else
             {
-                RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Shutting down hardware interface...");
+                RCLCPP_INFO(logger_, "Shutting down hardware interface...");
 
                 // Call the driver's shutdown() function.
                 if (!driver_->shutdown())
@@ -183,7 +184,7 @@ namespace bota_driver
             // Set the hardware interface active flag to false
             hardware_interface_active_ = false;
 
-            RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Hardware interface shutdown successfully");
+            RCLCPP_INFO(logger_, "Hardware interface shutdown successfully");
             return hardware_interface::CallbackReturn::SUCCESS;
         }
 
@@ -232,17 +233,17 @@ namespace bota_driver
 
         hardware_interface::return_type read(const rclcpp::Time &, const rclcpp::Duration &) override
         {
-            // RCLCPP_DEBUG(rclcpp::get_logger("BotaFTSensor"), "Reading sensor data.");
+            // RCLCPP_DEBUG(logger_, "Reading sensor data.");
 
             if (!driver_)
             {
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Driver is not initialized.");
+                RCLCPP_ERROR(logger_, "Driver is not initialized.");
                 return hardware_interface::return_type::ERROR;
             }
 
             if (!hardware_interface_active_)
             {
-                // RCLCPP_WARN(rclcpp::get_logger("BotaFTSensor"), "Hardware interface is not active.");
+                // RCLCPP_WARN(logger_, "Hardware interface is not active.");
 
                 // Fill the hardware interface with zeros
                 status_throttled_ = 0.0;
@@ -273,8 +274,8 @@ namespace bota_driver
             }
             catch (const std::exception &e)
             {
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Error reading sensor data: %s", e.what());
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Measurements will default to zero.");
+                RCLCPP_ERROR(logger_, "Error reading sensor data: %s", e.what());
+                RCLCPP_ERROR(logger_, "Measurements will default to zero.");
 
                 status_ = 0.0;
                 status_throttled_ = 0.0;
@@ -331,13 +332,20 @@ namespace bota_driver
     private:
         hardware_interface::CallbackReturn init_from_hardware_info(const hardware_interface::HardwareInfo &hardware_info)
         {
-            RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Initializing sensor...");
+            // Log under the URDF hardware name (<ros2_control name="...">), which
+            // ros2_control requires to be unique, so several sensors can be told apart
+            if (!hardware_info.name.empty())
+            {
+                logger_ = rclcpp::get_logger(hardware_info.name);
+            }
+
+            RCLCPP_INFO(logger_, "Initializing sensor...");
 
             ///////////////////////////////////////////
 
             if (hardware_info.hardware_parameters.find("config_file") == hardware_info.hardware_parameters.end())
             {
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Missing 'config_file' parameter. Please provide an absolute path.");
+                RCLCPP_ERROR(logger_, "Missing 'config_file' parameter. Please provide an absolute path.");
                 return hardware_interface::CallbackReturn::ERROR;
             }
 
@@ -347,7 +355,7 @@ namespace bota_driver
 
             if (hardware_info.hardware_parameters.find("tare_on_activation") == hardware_info.hardware_parameters.end())
             {
-                RCLCPP_WARN(rclcpp::get_logger("BotaFTSensor"), "Missing 'tare_on_activation' parameter. Defaulting to false.");
+                RCLCPP_WARN(logger_, "Missing 'tare_on_activation' parameter. Defaulting to false.");
                 tare_on_activation_ = false;
             }
             else
@@ -363,7 +371,7 @@ namespace bota_driver
                 }
                 else
                 {
-                    RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "Invalid 'tare_on_activation' parameter value. Expected 'true' or 'false'.");
+                    RCLCPP_ERROR(logger_, "Invalid 'tare_on_activation' parameter value. Expected 'true' or 'false'.");
                     return hardware_interface::CallbackReturn::ERROR;
                 }
             }
@@ -374,18 +382,19 @@ namespace bota_driver
             // Ensure the user provides an absolute path
             if (config_file.empty() || config_file[0] != '/')
             {
-                RCLCPP_ERROR(rclcpp::get_logger("BotaFTSensor"), "The 'config_file' parameter must be an absolute path.");
+                RCLCPP_ERROR(logger_, "The 'config_file' parameter must be an absolute path.");
                 return hardware_interface::CallbackReturn::ERROR;
             }
 
-            RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Loading sensor config from: %s", config_file.c_str());
+            RCLCPP_INFO(logger_, "Loading sensor config from: %s", config_file.c_str());
 
-            driver_ = std::make_unique<bota::BotaDriver>(config_file);
+            let_driver_messages_through(logger_);
+            driver_ = std::make_unique<bota::BotaDriver>(config_file, make_ros_log_callback(logger_));
 
             // The interface only becomes active in on_activate()
             hardware_interface_active_ = false;
 
-            RCLCPP_INFO(rclcpp::get_logger("BotaFTSensor"), "Hardware interface initialized successfully");
+            RCLCPP_INFO(logger_, "Hardware interface initialized successfully");
             return hardware_interface::CallbackReturn::SUCCESS;
         }
 
@@ -447,7 +456,7 @@ namespace bota_driver
         {
             if (info_.name.empty())
             {
-                RCLCPP_WARN(rclcpp::get_logger("BotaFTSensor"),
+                RCLCPP_WARN(logger_,
                             "Sensor name not found; defaulting to 'bota_ft_sensor'");
                 return std::string("bota_ft_sensor");
             }
@@ -469,6 +478,10 @@ namespace bota_driver
         std::array<double, 3> ang_vel_data_ = {0.0, 0.0, 0.0};
         double temperature_data_ = 0.0;
         double timestamp_data_ = 0.0;
+
+        // Logger for this hardware component: "BotaFTSensor" until on_init(),
+        // then the unique URDF hardware name
+        rclcpp::Logger logger_{rclcpp::get_logger("BotaFTSensor")};
 
         std::unique_ptr<bota::BotaDriver> driver_;
         bota::BotaFrame bota_frame_{bota::DataStatus{}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 0, 0.0f, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};

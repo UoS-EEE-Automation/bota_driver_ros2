@@ -16,12 +16,22 @@
 
 #include "bota_driver.hpp"
 
+namespace bota_driver
+{
+
+// Standard (non-lifecycle) node. Also registered as a composable node
+// (plugin "bota_driver::BotaDriverNode"), so it can be loaded into a component
+// container and use zero-copy intra-process communication.
+//
+// The node name, namespace and remappings are set the ROS way:
+//   ros2 run bota_driver bota_driver_node --ros-args -r __node:=<name> -r __ns:=/<ns>
+//   or name= / namespace= in a launch file.
+// Topics and the tare service are private (~/...): /<ns>/<name>/wrench, ...
 class BotaDriverNode : public rclcpp::Node
 {
 public:
-  BotaDriverNode();
-  explicit BotaDriverNode(const std::string& node_name);
-  ~BotaDriverNode();
+  explicit BotaDriverNode(const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
+  ~BotaDriverNode() override;
 
 private:
   // Publishes the data from a frame reading
@@ -62,8 +72,11 @@ private:
   std::thread async_thread_;
   std::atomic<bool> async_thread_running_{false};
 
-  // Node name used for topic and service prefixes
-  std::string bota_driver_node_name_;
+  // Frame ID of the published messages: "<node name>_wrench", which matches the
+  // "${prefix}_wrench" link of the sensor xacro when prefix == node name
+  std::string frame_id_;
 };
+
+}  // namespace bota_driver
 
 #endif // BOTA_DRIVER_NODE_HPP

@@ -11,7 +11,7 @@ Updated documentation about the **Bota Driver for ROS2** bota driver can be foun
 - **Place**: Zurich, Switzerland 
 
 # Contents
-- **/bota_driver_cpp**: C++ implementation of the Bota Driver
+- **/bota_libraries**: C++ implementation of the Bota Driver
 - **/hardware**: *ros2_control* hardware interface and transmission files
 - **/include**: Header files for the bota_driver_node and bota_driver_node_lc
 - **/msg**: Custom message definitions
@@ -100,6 +100,35 @@ colcon build --cmake-args -DBUILD_NODES=FALSE -DBUILD_HARDWARE_INTERFACE=TRUE
 3. Explore the examples:
 - For standard ROS 2, see the [bota_driver_ros2_example](https://gitlab.com/botasys/drivers/bota_driver_ros2_example)
 - For ros2_control, see the [bota_driver_ros2_control_example](https://gitlab.com/botasys/drivers/bota_driver_ros2_control_example)
+
+# Node names, namespaces and composition
+
+Both nodes use the standard ROS 2 mechanisms to set their name and namespace, so several sensors can run side by side:
+
+```bash
+ros2 run bota_driver bota_driver_node --ros-args \
+    -r __node:=left_sensor -r __ns:=/left_arm \
+    -p config_file:=/path/to/left.json -p output_rate:=500.0
+```
+
+or `name=` / `namespace=` in a launch file. Topics and the tare service are private to the node: `/<namespace>/<name>/wrench`, `/<namespace>/<name>/imu`, `/<namespace>/<name>/bota_frame` and `/<namespace>/<name>/tare`. The `frame_id` of the messages is `<name>_wrench`, so give the node the same name as the `prefix` of the sensor xacro (whose link is `${prefix}_wrench`).
+
+> The former `node_name` parameter has been removed: use `-r __node:=<name>` (or `name=` in a launch file) instead.
+
+Both nodes are also available as composable nodes, `bota_driver::BotaDriverNode` and `bota_driver::BotaDriverLCNode`, which can be loaded into a component container. With `use_intra_process_comms` enabled, subscribers in the same container receive the messages without a copy:
+
+```python
+ComposableNodeContainer(
+    name='bota_driver_container', namespace='',
+    package='rclcpp_components', executable='component_container_mt',
+    composable_node_descriptions=[
+        ComposableNode(
+            package='bota_driver', plugin='bota_driver::BotaDriverNode',
+            name='left_sensor',
+            parameters=[{'config_file': '/path/to/left.json', 'output_rate': 500.0}],
+            extra_arguments=[{'use_intra_process_comms': True}]),
+    ])
+```
 
 # Special settings 
 

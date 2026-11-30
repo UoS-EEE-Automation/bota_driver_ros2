@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.18)  # file(ARCHIVE_EXTRACT) in cmake/FetchBotaLibraries.cmake
 project(bota_driver)
 
 # Default to C++17
@@ -37,24 +37,26 @@ message(STATUS "[bota_driver] BOTA_DRIVER_CHECK_LATEST = ${BOTA_DRIVER_CHECK_LAT
 
 # ============================================================
 # Fetch bota_driver_cpp (see cmake/FetchBotaLibraries.cmake for
-# get_latest_version()/fetch_library() - same helper used by the
-# bota_driver_cpp demo repo)
+# get_latest_version()/fetch_library())
 # ============================================================
 include(cmake/FetchBotaLibraries.cmake)
 
 set(BOTA_DRIVER_RELEASE_PAGE_URL "https://botasys.gitlab.io/drivers/priv_bota_driver")
 
-# LIBS_DIR + LIB_NAME are what fetch_library() combines into its
-# destination ("${LIBS_DIR}/${LIB_NAME}"); using PLATFORM as the
-# LIB_NAME keeps the existing on-disk layout unchanged:
-# bota_driver_cpp/<platform>/{include,lib,VERSION,LICENSE}.
-set(LIBS_DIR "${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp")
-set(BOTA_DRIVER_VERSION_FILE "${LIBS_DIR}/${PLATFORM}/VERSION")
+# fetch_library() installs the <LIB_NAME>/ folder of the release zip to
+# "${LIBS_DIR}/${LIB_NAME}", giving the on-disk layout:
+#   bota_libraries/<platform>/bota_driver/{include,lib,VERSION,LICENSE}
+# Only the shared bota_driver/ is used; bota_driver_static/ is not extracted.
+set(LIBS_DIR "${CMAKE_CURRENT_LIST_DIR}/bota_libraries/${PLATFORM}")
+set(BOTA_DRIVER_LIB_NAME "bota_driver")
+set(BOTA_DRIVER_DIR "${LIBS_DIR}/${BOTA_DRIVER_LIB_NAME}")
+set(BOTA_DRIVER_INCLUDE_DIR "${BOTA_DRIVER_DIR}/include")
+set(BOTA_DRIVER_LIB_DIR "${BOTA_DRIVER_DIR}/lib")
+set(BOTA_DRIVER_VERSION_FILE "${BOTA_DRIVER_DIR}/VERSION")
 
-# Zip naming: both supported platforms use "bota_driver_release_<platform>_<version>.zip"
-# (checked against the live release page - no "public" special case for x86_64 anymore).
+# Zip naming (unified since v1.1.19): "bota_driver_cpp_<version>_<platform>.zip"
 function(_bota_driver_zip_name VERSION OUT_VAR)
-  set(${OUT_VAR} "bota_driver_release_${PLATFORM}_${VERSION}.zip" PARENT_SCOPE)
+  set(${OUT_VAR} "bota_driver_cpp_${VERSION}_${PLATFORM}.zip" PARENT_SCOPE)
 endfunction()
 
 # ------------------------------------------------------------
@@ -67,7 +69,7 @@ endfunction()
 #   ON                       -> always call get_latest_version(), then
 #                                fetch_library(); fetch_library() itself
 #                                already skips the download when the
-#                                on-disk VERSION matches, so this is a
+#                                shipped VERSION file matches, so this is a
 #                                cheap "is there anything newer?" check
 #                                whenever a copy is already present.
 # ------------------------------------------------------------
@@ -77,6 +79,7 @@ function(bota_ensure_driver_library OUT_VERSION_VAR)
   if(EXISTS "${BOTA_DRIVER_VERSION_FILE}")
     file(READ "${BOTA_DRIVER_VERSION_FILE}" _local_version)
     string(STRIP "${_local_version}" _local_version)
+    string(REGEX REPLACE "^v" "" _local_version "${_local_version}")
     if(_local_version)
       set(_have_local TRUE)
     endif()
@@ -98,7 +101,7 @@ function(bota_ensure_driver_library OUT_VERSION_VAR)
 
   # fetch_library() prints "already up to date, skipping" or
   # "version changed X -> Y, re-downloading" on its own.
-  fetch_library("${PLATFORM}" "${_remote_version}" ${BOTA_DRIVER_RELEASE_PAGE_URL} "${_zip_name}")
+  fetch_library("${BOTA_DRIVER_LIB_NAME}" "${_remote_version}" ${BOTA_DRIVER_RELEASE_PAGE_URL} "${_zip_name}")
 
   set(${OUT_VERSION_VAR} "${_remote_version}" PARENT_SCOPE)
 endfunction()
@@ -132,6 +135,8 @@ if(BUILD_NODES)
   # Lifecycle dependencies
   find_package(rclcpp_lifecycle REQUIRED)
   find_package(lifecycle_msgs REQUIRED)
+  # Composable node support (component containers, zero-copy intra-process)
+  find_package(rclcpp_components REQUIRED)
 endif()
 
 if(BUILD_HARDWARE_INTERFACE)
@@ -141,11 +146,14 @@ if(BUILD_HARDWARE_INTERFACE)
 endif()
 
 # BotaDriverExposed cpp library
+# (cache cleared so existing build dirs don't keep the old bota_driver_cpp/ path)
+unset(BOTADRIVER_LIBRARY CACHE)
 find_library(BOTADRIVER_LIBRARY NAMES BotaDriver
-             PATHS ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${PLATFORM}/lib)
+             PATHS ${BOTA_DRIVER_LIB_DIR}
+             NO_DEFAULT_PATH)
 
 if(NOT BOTADRIVER_LIBRARY)
-  message(FATAL_ERROR "BotaDriverExposed library not found!")
+  message(FATAL_ERROR "BotaDriverExposed library not found in ${BOTA_DRIVER_LIB_DIR}!")
 endif()
 message(STATUS "Found BotaDriverExposed: ${BOTADRIVER_LIBRARY}")
 
@@ -165,27 +173,35 @@ rosidl_get_typesupport_target(
 ament_export_dependencies(rosidl_default_runtime)
 
 if(BUILD_NODES)
+# Each node is built as:
+#   - a component library, registered with rclcpp_components, that can be loaded
+#     into a component container (zero-copy intra-process communication)
+#   - a thin standalone executable that runs the same class on its own
+# Both get their name/namespace from ROS remapping (__node / __ns, or name= /
+# namespace= in launch files).
+
 ##################################
-####### bota_driver_node
+####### bota_driver_node (component: bota_driver::BotaDriverNode)
 ##################################
 
-add_executable(bota_driver_node src/bota_driver_node.cpp)
+add_library(bota_driver_node_component SHARED src/bota_driver_node.cpp)
 
-set_target_properties(bota_driver_node PROPERTIES
+set_target_properties(bota_driver_node_component PROPERTIES
   INSTALL_RPATH "$ORIGIN"
 )
 
-target_include_directories(bota_driver_node PUBLIC
+target_include_directories(bota_driver_node_component PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
-  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${PLATFORM}/include)
+  ${BOTA_DRIVER_INCLUDE_DIR})
 
 # ament_target_dependencies is deprecated from kilted+
 if("$ENV{ROS_DISTRO}" STREQUAL "humble" OR "$ENV{ROS_DISTRO}" STREQUAL "jazzy")
 
-  ament_target_dependencies(bota_driver_node
+  ament_target_dependencies(bota_driver_node_component
     PUBLIC
     rclcpp
+    rclcpp_components
     std_msgs
     geometry_msgs
     sensor_msgs
@@ -193,46 +209,67 @@ if("$ENV{ROS_DISTRO}" STREQUAL "humble" OR "$ENV{ROS_DISTRO}" STREQUAL "jazzy")
 
 else()
 
-  target_link_libraries(bota_driver_node PUBLIC
+  target_link_libraries(bota_driver_node_component PUBLIC
     ${geometry_msgs_TARGETS}
     ${sensor_msgs_TARGETS}
     ${std_msgs_TARGETS}
     ${std_srvs_TARGETS}
     rclcpp::rclcpp
+    rclcpp_components::component
     sensor_msgs::sensor_msgs_library
   )
 
 endif()
 
-target_link_libraries(bota_driver_node PRIVATE 
-      ${BOTADRIVER_LIBRARY}
-      ${cpp_typesupport_target})
+target_link_libraries(bota_driver_node_component
+  PUBLIC
+  ${cpp_typesupport_target}
+  PRIVATE
+  ${BOTADRIVER_LIBRARY})
+
+rclcpp_components_register_nodes(bota_driver_node_component "bota_driver::BotaDriverNode")
+
+# Standalone executable
+add_executable(bota_driver_node src/bota_driver_node_main.cpp)
+
+set_target_properties(bota_driver_node PROPERTIES
+  INSTALL_RPATH "$ORIGIN/.."
+)
+
+target_link_libraries(bota_driver_node PRIVATE bota_driver_node_component)
+
+install(
+  TARGETS bota_driver_node_component
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin)
 
 install(
   TARGETS bota_driver_node
   DESTINATION lib/${PROJECT_NAME})
 
 ##################################
-####### bota_driver_lc_node
+####### bota_driver_lcnode (component: bota_driver::BotaDriverLCNode)
 ##################################
 
-add_executable(bota_driver_lcnode src/bota_driver_lcnode.cpp)
+add_library(bota_driver_lcnode_component SHARED src/bota_driver_lcnode.cpp)
 
-set_target_properties(bota_driver_lcnode PROPERTIES
+set_target_properties(bota_driver_lcnode_component PROPERTIES
   INSTALL_RPATH "$ORIGIN"
 )
 
-target_include_directories(bota_driver_lcnode PUBLIC
+target_include_directories(bota_driver_lcnode_component PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
-  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${PLATFORM}/include)
+  ${BOTA_DRIVER_INCLUDE_DIR})
 
 # ament_target_dependencies is deprecated from kilted+
 if("$ENV{ROS_DISTRO}" STREQUAL "humble" OR "$ENV{ROS_DISTRO}" STREQUAL "jazzy")
 
-  ament_target_dependencies(bota_driver_lcnode
+  ament_target_dependencies(bota_driver_lcnode_component
     PUBLIC
     rclcpp
+    rclcpp_components
     lifecycle_msgs
     rclcpp_lifecycle
     std_msgs
@@ -242,26 +279,44 @@ if("$ENV{ROS_DISTRO}" STREQUAL "humble" OR "$ENV{ROS_DISTRO}" STREQUAL "jazzy")
 
 else()
 
-    target_link_libraries(bota_driver_lcnode PUBLIC
-      ${geometry_msgs_TARGETS}
-      ${lifecycle_msgs_TARGETS}
-      ${sensor_msgs_TARGETS}
-      ${std_msgs_TARGETS}
-      ${std_srvs_TARGETS}
-      rclcpp::rclcpp
-      rclcpp_lifecycle::rclcpp_lifecycle
-      sensor_msgs::sensor_msgs_library
-    )
+  target_link_libraries(bota_driver_lcnode_component PUBLIC
+    ${geometry_msgs_TARGETS}
+    ${lifecycle_msgs_TARGETS}
+    ${sensor_msgs_TARGETS}
+    ${std_msgs_TARGETS}
+    ${std_srvs_TARGETS}
+    rclcpp::rclcpp
+    rclcpp_components::component
+    rclcpp_lifecycle::rclcpp_lifecycle
+    sensor_msgs::sensor_msgs_library
+  )
 
 endif()
 
+target_link_libraries(bota_driver_lcnode_component
+  PUBLIC
+  ${cpp_typesupport_target}
+  PRIVATE
+  ${BOTADRIVER_LIBRARY})
 
-target_link_libraries(bota_driver_lcnode 
-  PRIVATE 
-  ${BOTADRIVER_LIBRARY}
-  ${cpp_typesupport_target})
+rclcpp_components_register_nodes(bota_driver_lcnode_component "bota_driver::BotaDriverLCNode")
 
-# Intall the lifecycle managed node
+# Standalone executable
+add_executable(bota_driver_lcnode src/bota_driver_lcnode_main.cpp)
+
+set_target_properties(bota_driver_lcnode PROPERTIES
+  INSTALL_RPATH "$ORIGIN/.."
+)
+
+target_link_libraries(bota_driver_lcnode PRIVATE bota_driver_lcnode_component)
+
+install(
+  TARGETS bota_driver_lcnode_component
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin)
+
+# Install the lifecycle managed node
 install(
   TARGETS bota_driver_lcnode
   DESTINATION lib/${PROJECT_NAME})
@@ -282,7 +337,7 @@ set_target_properties(bota_ft_sensor PROPERTIES
 target_include_directories(bota_ft_sensor 
   PRIVATE 
   include/${PROJECT_NAME}
-  ${CMAKE_CURRENT_LIST_DIR}/bota_driver_cpp/${PLATFORM}/include)
+  ${BOTA_DRIVER_INCLUDE_DIR})
 
 
 

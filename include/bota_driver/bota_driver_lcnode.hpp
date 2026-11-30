@@ -20,30 +20,41 @@
 
 #include "std_srvs/srv/trigger.hpp"
 
+namespace bota_driver
+{
+
+// Lifecycle-managed node. Also registered as a composable node
+// (plugin "bota_driver::BotaDriverLCNode"), so it can be loaded into a component
+// container and use zero-copy intra-process communication.
+//
+// The node name, namespace and remappings are set the ROS way:
+//   ros2 run bota_driver bota_driver_lcnode --ros-args -r __node:=<name> -r __ns:=/<ns>
+//   or name= / namespace= in a launch file.
+// Topics and the tare service are private (~/...): /<ns>/<name>/wrench, ...
 class BotaDriverLCNode : public rclcpp_lifecycle::LifecycleNode
 {
 public:
-  BotaDriverLCNode();
-  ~BotaDriverLCNode();
+  explicit BotaDriverLCNode(const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
+  ~BotaDriverLCNode() override;
 
   // Lifecycle callbacks
   rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn 
-  on_configure(const rclcpp_lifecycle::State &);
+  on_configure(const rclcpp_lifecycle::State &) override;
   
   rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn 
-  on_cleanup(const rclcpp_lifecycle::State &);
+  on_cleanup(const rclcpp_lifecycle::State &) override;
   
   rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn 
-  on_activate(const rclcpp_lifecycle::State &);
+  on_activate(const rclcpp_lifecycle::State &) override;
   
   rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn 
-  on_deactivate(const rclcpp_lifecycle::State &);
+  on_deactivate(const rclcpp_lifecycle::State &) override;
   
   rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn 
-  on_shutdown(const rclcpp_lifecycle::State &);
+  on_shutdown(const rclcpp_lifecycle::State &) override;
   
   rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn 
-  on_error(const rclcpp_lifecycle::State &);
+  on_error(const rclcpp_lifecycle::State &) override;
 
 private:
   // Publishes the data from a frame reading
@@ -84,8 +95,11 @@ private:
   std::thread async_thread_;
   std::atomic<bool> async_thread_running_{false};
 
-  // Frame ID for the topic
-  std::string bota_ft_sensor_link_name_;
+  // Frame ID of the published messages: "<node name>_wrench", which matches the
+  // "${prefix}_wrench" link of the sensor xacro when prefix == node name
+  std::string frame_id_;
 };
+
+}  // namespace bota_driver
 
 #endif // BOTA_DRIVER_LCNODE_HPP
